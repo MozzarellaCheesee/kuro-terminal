@@ -1,0 +1,20 @@
+* text=auto
+
+# Keep Unix shell dotfiles strictly LF so Git Bash never chokes on CRLF
+dist/dotfiles/bashrc       text eol=lf
+dist/dotfiles/bash_profile text eol=lf
+dist/dotfiles/inputrc      text eol=lf
+*.rs                       text eol=lf
+*.toml                     text eol=lf
+*.md                       text eol=lf
+*.jsonc                    text eol=lf
+
+# Windows scripts
+*.ps1                      text eol=crlf
+*.bat                      text eol=crlf
+
+# Binary assets & vendored ConPTY runtime
+*.png  binary
+*.ico  binary
+*.dll  binary
+*.exe  binary

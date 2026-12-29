@@ -1,0 +1,16 @@
+# Rust build artifacts
+/target/
+
+# Release staging & packaged outputs (upload to GitHub Releases instead)
+/dist/Kuro-*/
+/dist/*.zip
+*.msix
+*.cer
+*.pfx
+
+# Logs, backups, OS noise
+*.log
+*.bak
+*.kuro.bak
+.DS_Store
+Thumbs.db

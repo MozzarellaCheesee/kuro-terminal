@@ -1,0 +1,117 @@
+# Interactive Git Bash config - Anta Cobalt + Rust CLI tools
+# Strictly guarded so non-interactive scripts, git hooks, and agents stay untouched.
+case $- in
+  *i*) ;;
+  *) return ;;
+esac
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export TERM=${TERM:-xterm-256color}
+export FZF_DEFAULT_OPTS='--height=40% --layout=reverse --border --color=bg+:#121d38,fg:#e2ecdf,hl:#5c87ff,hl+:#b8fad5,pointer:#ff7247,prompt:#2b5cff'
+
+# History & smart navigation
+HISTSIZE=10000
+HISTFILESIZE=20000
+HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend checkwinsize cdspell dirspell autocd
+
+# 7-Zip (standard or Zstandard)
+if [ -x "/c/Program Files/7-Zip-Zstandard/7z.exe" ]; then
+  alias 7z='"/c/Program Files/7-Zip-Zstandard/7z.exe"'
+elif [ -x "/c/Program Files/7-Zip/7z.exe" ]; then
+  alias 7z='"/c/Program Files/7-Zip/7z.exe"'
+fi
+
+# Fast Rust CLI aliases (guarded so ls/cat never break if tools are absent)
+if command -v eza >/dev/null 2>&1; then
+  alias ls='eza --icons=always --group-directories-first'
+  alias ll='eza -la --icons=always --group-directories-first --git'
+  alias la='eza -a --icons=always --group-directories-first'
+  alias lt='eza --tree --level=2 --icons=always --group-directories-first'
+fi
+command -v bat  >/dev/null 2>&1 && alias cat='bat --paging=never --theme="base16"'
+command -v btm  >/dev/null 2>&1 && alias top='btm'
+command -v pwsh >/dev/null 2>&1 && alias pwsh='pwsh.exe -NoLogo'
+
+# Fast multithreaded file/folder transfer via robocopy (MSYS2 cp/mv is slower on Windows)
+_fast_xfer() {
+  local mode="$1" src="$2" dst="$3"
+  if [ -z "$src" ] || [ -z "$dst" ]; then
+    echo "usage: $( [ "$mode" = move ] && echo fmv || echo fcp ) <src> <dst>" >&2
+    return 1
+  fi
+  local wsrc wdst rc_flag="/E"
+  wsrc="$(cygpath -w -- "$src")" || return 1
+  wdst="$(cygpath -w -- "$dst")" || return 1
+  [[ "$wsrc" != [A-Za-z]:\\ ]] && wsrc="${wsrc%\\}"
+  [[ "$wdst" != [A-Za-z]:\\ ]] && wdst="${wdst%\\}"
+  if [ -d "$src" ]; then
+    [ "$mode" = move ] && rc_flag="/E /MOVE"
+    MSYS2_ARG_CONV_EXCL='*' robocopy "$wsrc" "$wdst" $rc_flag /MT:16 /R:1 /W:1 /NFL /NDL /NJH
+  elif [ -f "$src" ]; then
+    if [ -d "$dst" ] || [[ "$dst" == */ || "$dst" == *\\ ]]; then
+      local sdir sname jflag="" mflag="" size
+      sdir="$(cygpath -w -- "$(dirname -- "$src")")"
+      [[ "$sdir" != [A-Za-z]:\\ ]] && sdir="${sdir%\\}"
+      sname="$(basename -- "$src")"
+      size="$(stat -c%s -- "$src" 2>/dev/null || echo 0)"
+      [ "$size" -ge 67108864 ] && jflag="/J"
+      [ "$mode" = move ] && mflag="/MOV"
+      MSYS2_ARG_CONV_EXCL='*' robocopy "$sdir" "$wdst" "$sname" $jflag $mflag /MT:16 /R:1 /W:1 /NFL /NDL /NJH
+    else
+      if [ "$mode" = move ]; then command mv -- "$src" "$dst"; else command cp -- "$src" "$dst"; fi
+      return $?
+    fi
+  else
+    echo "source not found: $src" >&2
+    return 1
+  fi
+  local rc=$?
+  [ "$rc" -lt 8 ] && return 0 || return "$rc"
+}
+fcp() { _fast_xfer copy "$1" "$2"; }
+fmv() { _fast_xfer move "$1" "$2"; }
+
+# Yazi wrapper: exit into last browsed directory
+yy() {
+  local tmp cwd
+  tmp="$(mktemp -t "yazi-cwd.XXXXXX")"
+  yazi "$@" --cwd-file="$tmp"
+  if cwd="$(command cat -- "$tmp")" && [ -n "$cwd" ] && [ "$cwd" != "$PWD" ]; then
+    builtin cd -- "$cwd" || return
+  fi
+  rm -f -- "$tmp"
+}
+
+# Auto-cache fzf, zoxide, starship on first run for near-zero startup time
+mkdir -p "$HOME/.config/bash-cache" 2>/dev/null
+[ ! -f "$HOME/.config/bash-cache/fzf.sh" ]      && command -v fzf      >/dev/null 2>&1 && fzf --bash         > "$HOME/.config/bash-cache/fzf.sh"
+[ ! -f "$HOME/.config/bash-cache/zoxide.sh" ]   && command -v zoxide   >/dev/null 2>&1 && zoxide init bash   > "$HOME/.config/bash-cache/zoxide.sh"
+[ ! -f "$HOME/.config/bash-cache/starship.sh" ] && command -v starship >/dev/null 2>&1 && starship init bash > "$HOME/.config/bash-cache/starship.sh"
+[ -f "$HOME/.config/bash-cache/fzf.sh" ]        && . "$HOME/.config/bash-cache/fzf.sh"
+[ -f "$HOME/.config/bash-cache/zoxide.sh" ]     && . "$HOME/.config/bash-cache/zoxide.sh"
+[ -f "$HOME/.config/bash-cache/starship.sh" ]   && . "$HOME/.config/bash-cache/starship.sh"
+
+# Fastfetch banner (auto-pick best image protocol & adapt logo to narrow split panes)
+ff() {
+  local cols="${COLUMNS:-$(tput cols 2>/dev/null || echo 100)}"
+  if [ "${cols:-100}" -lt 58 ]; then
+    fastfetch --logo-type none
+  elif [ "${TERM_PROGRAM:-}" = "WezTerm" ] || [ "${TERM_PROGRAM:-}" = "Kuro" ]; then
+    if [ "${cols:-100}" -lt 74 ]; then
+      fastfetch --logo-type kitty-direct --logo-width 18 --logo-height 8 --logo-padding-right 2
+    else
+      fastfetch --logo-type kitty-direct
+    fi
+  elif [ -n "${WT_SESSION:-}" ]; then
+    fastfetch --logo-type sixel --logo-width 26 --logo-height 12
+  else
+    fastfetch --logo-type chafa --logo-width 26 --logo-height 12
+  fi
+}
+
+if [ -z "${__FF_SHOWN:-}" ]; then
+  export __FF_SHOWN=1
+  ff
+fi
