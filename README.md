@@ -31,6 +31,12 @@ Direct2D &middot; DirectWrite &middot; DirectComposition &middot; ConPTY &middot
 
 ---
 
+## macOS port (Apple Silicon)
+
+This fork adds a native AppKit / SwiftTerm port in [`macos/`](macos/README.md). The original Windows Rust implementation remains unchanged. The macOS port is an independent adaptation; it is not an official upstream release. See the [macOS build and usage guide](macos/README.md).
+
+---
+
 ## Showcase
 
 <table>

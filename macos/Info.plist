@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Kuro</string>
+<key>CFBundleDisplayName</key><string>Kuro Terminal</string>
+<key>CFBundleIdentifier</key><string>local.kirill.KuroTerminal</string>
+<key>CFBundleExecutable</key><string>Kuro</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Kuro.icns</string>
+<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Folder</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>LSItemContentTypes</key><array><string>public.folder</string></array>
+</dict>
+<dict><key>CFBundleTypeName</key><string>Terminal scripts</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSItemContentTypes</key><array><string>com.apple.terminal.shell-script</string><string>public.shell-script</string></array></dict>
+<dict><key>CFBundleTypeName</key><string>Unix executable</string>
+<key>CFBundleTypeRole</key><string>Shell</string>
+<key>LSItemContentTypes</key><array><string>public.unix-executable</string></array></dict></array>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>SSH URL</string>
+<key>CFBundleURLSchemes</key><array><string>ssh</string><string>kuro-folder</string></array>
+</dict></array>
+</dict></plist>
