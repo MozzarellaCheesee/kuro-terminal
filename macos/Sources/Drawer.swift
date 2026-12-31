@@ -126,7 +126,7 @@ extension Kuro {
     for (i, shell) in shells.enumerated() {
       btn((shell as NSString).lastPathComponent, 160 + i, 16 + i * w, 624, w - 6, i == preferred)
     }
-    btn("Профиль Kuro при запуске zsh", 171, 16, 655, 282, look.profile)
+    btn("Профиль Kuro для zsh и bash", 171, 16, 655, 282, look.profile)
     step("Интерлиньяж", 686, String(format: "%.2f", look.spacing), 138)
     btn("Открыть config.toml", 170, 16, 719, 282)
     v.frame.size.height = max(scroll.bounds.height, 755)

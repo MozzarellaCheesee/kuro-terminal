@@ -1,0 +1,25 @@
+# Scoped to interactive Kuro tabs. Keep the system login PATH.
+if [[ -x /usr/libexec/path_helper ]]; then
+  eval "$(/usr/libexec/path_helper -s)"
+fi
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+kuro_root=${BASH_SOURCE[0]%/*}
+shopt -s checkwinsize histappend
+PS1='❯ '
+if command -v fastfetch >/dev/null 2>&1; then
+  # Bash 3.2 may not populate COLUMNS and LINES until the first prompt.
+  read -r kuro_rows kuro_cols < <(/bin/stty size </dev/tty 2>/dev/null)
+  if (( kuro_cols >= 80 && kuro_rows >= 17 )); then
+    printf '\0337\033[1B\033[1C'
+    /bin/cat "$kuro_root/avatar.ansi"
+    printf '\0338'
+    command fastfetch --config "$kuro_root/fastfetch.jsonc" --pipe false --data '                          '
+  else
+    command fastfetch --config "$kuro_root/fastfetch.jsonc" --pipe false --logo-type none
+  fi
+fi
+if command -v starship >/dev/null 2>&1; then
+  export STARSHIP_CONFIG="$kuro_root/starship.toml"
+  eval "$(command starship init bash)"
+fi
+unset kuro_root kuro_rows kuro_cols

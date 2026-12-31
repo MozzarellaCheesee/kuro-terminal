@@ -74,6 +74,7 @@ struct Look {
 @MainActor final class SettingsFile {
   let url: URL
   var last = ""
+  var baseline = [String: String]()
   var watchers = [DispatchSourceFileSystemObject]()
   var pending: DispatchWorkItem?
   init(test: Bool) {
@@ -143,7 +144,8 @@ struct Look {
     var end =
       lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("[") })
       ?? lines.count
-    for (key, value) in pairs {
+    // Never normalize unrelated fields, including malformed values, on a UI edit.
+    for (key, value) in pairs where baseline[key] != value {
       let row = key + " = " + value
       if let n = lines[..<end].firstIndex(where: {
         $0.prefix(while: { $0 != "=" }).trimmingCharacters(in: .whitespaces) == key
@@ -159,10 +161,16 @@ struct Look {
       try text.write(to: url, atomically: true, encoding: .utf8)
       last = text
     }
+    baseline = Dictionary(uniqueKeysWithValues: pairs)
   }
 }
 
 extension Kuro {
+  private func parseHexColor(_ hex: String) -> Int? {
+    guard hex.utf8.count == 7, hex.first == "#",
+      hex.dropFirst().allSatisfy({ $0.isHexDigit && $0.isASCII }) else { return nil }
+    return Int(hex.dropFirst(), radix: 16)
+  }
   func customTheme(_ raw: String, base: Theme) -> Theme? {
     guard let table = raw.range(of: "[custom_palette]") else { return nil }
     let block = String(raw[table.upperBound...]).components(separatedBy: "\n[").first ?? ""
@@ -172,30 +180,23 @@ extension Kuro {
       "background", "surface", "surface_hover", "foreground", "muted", "accent", "accent_bright",
       "cursor", "selection", "border",
     ]
-    func parse(_ hex: String) -> Int? {
-      guard hex.count == 7, hex.first == "#", let c = Int(hex.dropFirst(), radix: 16), c >= 0,
-        c <= 0xffffff
-      else { return nil }
-      return c
-    }
     for (i, key) in keys.enumerated() {
-      if let text = fields[key], let c = parse(text) { colors[i] = c }
+      if let text = fields[key], let c = parseHexColor(text) { colors[i] = c }
     }
     if let a = block.range(of: "ansi"), let b = block[a.upperBound...].firstIndex(of: "["),
       let end = block[b...].firstIndex(of: "]")
     {
-      let values = block[b...end].split(separator: "\"").compactMap { parse(String($0)) }
+      let values = block[b...end].split(separator: "\"").compactMap { parseHexColor(String($0)) }
       if values.count == 16 { colors.replaceSubrange(10..., with: values) }
     }
     return Theme(fields["name"] ?? "Custom", colors)
   }
-  func saveConfig() {
+  func settingsPairs() -> [(String, String)] {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .withoutEscapingSlashes
     func q(_ s: String) -> String { String(decoding: try! encoder.encode(s), as: UTF8.self) }
     let accent = look.accent.map { String(format: "#%06x", $0) } ?? ""
-    do {
-      try config.save([
+    return [
         ("theme", q(palettes[themeIndex].name)), ("use_custom_palette", String(customEnabled)),
         ("accent_override", q(accent)), ("backdrop", q(modes[look.mode].lowercased())),
         ("opacity", String(Double(look.opacity))), ("font_size", String(Double(size))),
@@ -208,7 +209,11 @@ extension Kuro {
         ("background_image_opacity", String(Double(look.imageOpacity))),
         ("default_profile", q((shells[preferred] as NSString).lastPathComponent)),
         ("autosuggestions", String(look.suggest)),
-      ])
+    ]
+  }
+  func saveConfig() {
+    do {
+      try config.save(settingsPairs())
     } catch { NSLog("Kuro config: %@", error.localizedDescription) }
   }
   func loadConfig() {
@@ -225,9 +230,7 @@ extension Kuro {
     custom = customTheme(raw, base: palettes[themeIndex])
     customEnabled = v["use_custom_palette"].flatMap(Bool.init) ?? true
     if let hex = v["accent_override"] {
-      look.accent =
-        hex.count == 7 && hex.first == "#"
-        ? Int(hex.dropFirst(), radix: 16).map { $0 & 0xffffff } : nil
+      look.accent = parseHexColor(hex)
     }
     look.mode =
       modes.firstIndex(where: { $0.lowercased() == v["backdrop"]?.lowercased() }) ?? look.mode
@@ -248,6 +251,7 @@ extension Kuro {
     preferred =
       shells.firstIndex(where: { ($0 as NSString).lastPathComponent == v["default_profile"] })
       ?? preferred
+    config.baseline = Dictionary(uniqueKeysWithValues: settingsPairs())
     if current != nil {
       apply(save: false)
       if drawer != nil { buildDrawer() }
