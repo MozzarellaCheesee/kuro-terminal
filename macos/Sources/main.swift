@@ -198,7 +198,7 @@ final class Kuro: NSObject, NSApplicationDelegate, NSWindowDelegate,
   }
   func makePane(_ shell: Int, profile: Bool? = nil, directory: String? = nil) -> Pane {
     let p = Pane(shell: shells[shell], folder: directory ?? current?.active.folder ?? folder)
-    p.kuroProfile = p.shellName == "zsh" && (profile ?? look.profile)
+    p.kuroProfile = ["zsh", "bash"].contains(p.shellName) && (profile ?? look.profile)
     p.host = self
     if history[p.shellName] == nil { history[p.shellName] = Suggestions() }
     loadHistory(p.shellName)
@@ -217,6 +217,11 @@ final class Kuro: NSObject, NSApplicationDelegate, NSWindowDelegate,
   }
   func select(_ tab: Tab) {
     if current !== tab {
+      // End an uncommitted rename before transferring keyboard focus.
+      let editor = titleEditor
+      titleEditor = nil
+      editingTab = nil
+      editor?.removeFromSuperview()
       current?.root.removeFromSuperview()
       current = tab
       tab.root.frame = body.bounds
@@ -324,8 +329,14 @@ final class Kuro: NSObject, NSApplicationDelegate, NSWindowDelegate,
       p.stop()
     }
   }
-  func windowDidBecomeKey(_ n: Notification) { current?.active.schedule() }
-  func windowDidResignKey(_ n: Notification) { current?.active.decoration.clear() }
+  func windowDidBecomeKey(_ n: Notification) {
+    current?.panes.forEach { $0.console.suspendsRenderingWhenNotVisible = false }
+    current?.active.schedule()
+  }
+  func windowDidResignKey(_ n: Notification) {
+    current?.panes.forEach { $0.console.suspendsRenderingWhenNotVisible = true }
+    current?.active.decoration.clear()
+  }
   var resizeScheduled = false
   func windowDidResize(_ notification: Notification) {
     guard current != nil, !resizeScheduled else { return }

@@ -68,7 +68,7 @@ extension Kuro {
     for i in first..<end {
       let tab = tabs[i]
       button(
-        tab.name ?? (tab.active.kuroProfile ? "●  Kuro" : "●  " + tab.active.shellName), x,
+        tab.name ?? (tab.active.kuroProfile && tab.active.shellName == "zsh" ? "●  Kuro" : "●  " + tab.active.shellName), x,
         width - 32, 1000 + i, tab === current)
       button("Закрыть панель", x + width - 30, 24, 100000 + i, false, "xmark")
       if tab === current {

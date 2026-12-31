@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import SwiftTerm
 
 struct Suggestions {
@@ -85,26 +86,57 @@ struct Suggestions {
   }
 }
 
+// Render one baseline in terminal coordinates. CATextLayer lays out a paragraph
+// and can clip the first line when fallback fonts change its line metrics.
+final class HintView: NSView {
+  private var line: CTLine?
+  private var baseline: CGFloat = 0
+
+  func show(_ suffix: String, in cell: NSRect, width: CGFloat, font: NSFont, color: NSColor) {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    let full = CTLineCreateWithAttributedString(
+      NSAttributedString(string: suffix, attributes: attributes))
+    let token = CTLineCreateWithAttributedString(
+      NSAttributedString(string: "…", attributes: attributes))
+    line = CTLineCreateTruncatedLine(full, width, .end, token)
+    // Keep the baseline consistent with SwiftTerm CellGeometry.baselineOffset.
+    let bottom = CTFontGetDescent(font) + CTFontGetLeading(font)
+    let extra = max(0, cell.height - ceil(CTFontGetAscent(font) + bottom))
+    let pad = ceil(font.pointSize * 0.3)
+    baseline = pad + ceil(bottom) + floor(extra / 2)
+    frame = NSRect(x: cell.minX, y: cell.minY - pad, width: width, height: cell.height + 2 * pad)
+    isHidden = line == nil
+    needsDisplay = true
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+    ctx.clear(dirtyRect)
+    guard let line else { return }
+    ctx.textMatrix = .identity
+    ctx.textPosition = CGPoint(x: 0, y: baseline)
+    CTLineDraw(line, ctx)
+  }
+}
+
 final class Decoration: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
   let glow = CALayer()
-  let ghost = CATextLayer()
+  let ghost = HintView(frame: .zero)
   override init(frame: NSRect) {
     super.init(frame: frame)
     wantsLayer = true
     layer?.masksToBounds = true
     layer?.addSublayer(glow)
-    layer?.addSublayer(ghost)
+    addSubview(ghost)
     glow.shadowOpacity = 1
     glow.shadowRadius = 5
     glow.shadowOffset = .zero
     glow.cornerRadius = 1.5
-    ghost.isWrapped = false
-    ghost.truncationMode = .end
+    ghost.isHidden = true
   }
   required init?(coder: NSCoder) { fatalError() }
   func clear() {
-    ghost.string = nil
+    ghost.isHidden = true
     glow.isHidden = true
   }
 }
@@ -128,7 +160,7 @@ extension Pane {
     let proc = console.process!
     return proc.running && proc.shellPid > 1 && tcgetpgrp(proc.childfd) == proc.shellPid
       && console.terminalInputStateSnapshot()?.isAlternateBuffer == false
-      && (!console.canScroll || console.scrollPosition > 0.99999)
+      && (!console.canScroll || console.scrollPosition >= 1)
   }
   func commandLine() -> (String, Int)? {
     let r = console.caretFrame
@@ -141,6 +173,7 @@ extension Pane {
     var used = 0
     var before = ""
     var gap = 0
+    var hasFollowingText = false
     for ch in text {
       if used < col {
         before.append(ch)
@@ -149,12 +182,13 @@ extension Pane {
         gap += 1
       } else {
         if gap < 3 { return nil }
+        hasFollowingText = true
         break
       }
     }
     if used < col { before += String(repeating: " ", count: col - used) }
     guard let prefix = Suggestions.prefix(before) else { return nil }
-    return (prefix, gap == 0 ? 1000 : gap)
+    return (prefix, hasFollowingText ? gap : Int.max)
   }
   func decorate() {
     CATransaction.begin()
@@ -166,7 +200,7 @@ extension Pane {
       host.test || window?.isKeyWindow == true,
       !console.selectionActive, atShell()
     else { return }
-    var r = console.caretFrame
+    let r = console.caretFrame
     guard r.height > 0 && r.width > 0 else { return }
     if host.look.glow {
       let c = host.theme[7]
@@ -186,14 +220,8 @@ extension Pane {
     let width = min(r.width * CGFloat(gap), console.bounds.width - r.minX - 5)
     guard width > r.width else { return }
     suggestion = (prefix, tail)
-    let text = decoration.ghost
-    r.origin.y += (r.height - ceil(console.font.ascender - console.font.descender)) / 2
-    text.contentsScale = window?.backingScaleFactor ?? 2
-    r.size.width = width
-    text.frame = r
-    text.string = NSAttributedString(
-      string: tail,
-      attributes: [.font: console.font, .foregroundColor: host.theme[4].withAlphaComponent(0.88)])
+    decoration.ghost.show(
+      tail, in: r, width: width, font: console.font, color: host.theme[4].withAlphaComponent(0.88))
   }
   func accept(_ key: UInt16, word: Bool) -> Bool {
     guard let (prefix, tail) = suggestion, let host, host.look.suggest,

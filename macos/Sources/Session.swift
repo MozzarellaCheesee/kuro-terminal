@@ -52,6 +52,10 @@ final class Console: LocalProcessTerminalView {
   let shell: String
   var folder: String
   var inset: CGFloat = 12
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    console.suspendsRenderingWhenNotVisible = window?.isKeyWindow != true
+  }
   var shellName: String { (shell as NSString).lastPathComponent }
 
   init(shell: String, folder: String) {
@@ -64,6 +68,7 @@ final class Console: LocalProcessTerminalView {
     addSubview(decoration)
     console.resolvesLinksAgainstShellDirectory = true
     console.terminalDelegate = self
+    console.notifyUpdateChanges = true
     console.registerForDraggedTypes([.fileURL])
     console.changeScrollback(10000)
     console.collapseBrightColorsToBase = false
@@ -116,6 +121,7 @@ final class Console: LocalProcessTerminalView {
   func start(test: Bool, job: LaunchRequest? = nil) {
     observe()
     try? console.setUseMetal(true)
+    console.suspendsRenderingWhenNotVisible = window?.isKeyWindow != true
     var env = ProcessInfo.processInfo.environment
     for key in ["TERM_SESSION_ID", "TMUX", "STY", "PWD", "OLDPWD", "SHLVL", "TERM_PROGRAM_VERSION"]
     { env[key] = nil }
@@ -130,7 +136,7 @@ final class Console: LocalProcessTerminalView {
       env["PS1"] = "kuro $ "
       env["BASH_ENV"] = nil
     }
-    if kuroProfile, let root = Bundle.main.resourceURL?.appendingPathComponent("Profile"),
+    if shellName == "zsh", kuroProfile, let root = Bundle.main.resourceURL?.appendingPathComponent("Profile"),
       FileManager.default.fileExists(atPath: root.appendingPathComponent(".zshrc").path)
     {
       env["ZDOTDIR"] = root.path
@@ -139,6 +145,12 @@ final class Console: LocalProcessTerminalView {
       test
       ? (shellName == "bash" ? ["--noprofile", "--norc", "-i"] : ["-f", "-i"])
       : (shellName == "pwsh" ? ["-NoLogo"] : ["-l"])
+    if shellName == "bash" {
+      env["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
+      if !test, kuroProfile, let rc = Bundle.main.path(forResource: "bashrc", ofType: nil, inDirectory: "Profile") {
+        args = ["--noprofile", "--rcfile", rc, "-i"]
+      }
+    }
     if let job {
       // Only a constant script is parsed. The target and all arguments are positional parameters.
       args =
@@ -182,8 +194,15 @@ extension Pane: TerminalViewDelegate {
   func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
     console.hostCurrentDirectoryUpdate(source: source, directory: directory)
   }
-  func scrolled(source: TerminalView, position: Double) { schedule() }
-  func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+  func scrolled(source: TerminalView, position: Double) {
+    decoration.clear()
+    suggestion = nil
+    if position >= 1 || !console.canScroll { schedule() }
+  }
+  func rangeChanged(source: TerminalView, startY: Int, endY: Int) {
+    // SwiftTerm applies the visible rows and cursor after processing PTY output.
+    schedule()
+  }
   func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
     console.requestOpenLink(source: source, request: request)
   }
